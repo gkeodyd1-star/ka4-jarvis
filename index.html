@@ -900,6 +900,28 @@
     playBeep(560, 0.05);
   });
 
+  let koreanVoice = null;
+  function loadVoices() {
+    if (!("speechSynthesis" in window)) return;
+    const vs = speechSynthesis.getVoices() || [];
+    koreanVoice = vs.find(v => /ko[-_]KR/i.test(v.lang)) || vs.find(v => /^ko/i.test(v.lang)) || null;
+  }
+  loadVoices();
+  if ("speechSynthesis" in window && "onvoiceschanged" in speechSynthesis) {
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function unlockSpeech() {
+    if (!soundOn || !("speechSynthesis" in window)) return;
+    try {
+      speechSynthesis.resume();
+      const warm = new SpeechSynthesisUtterance(" ");
+      warm.volume = 0.01;
+      warm.rate = 10;
+      speechSynthesis.speak(warm);
+    } catch {}
+  }
+
   // Sound
   function updateSound() {
     $("btnSound").textContent = soundOn ? "🔊" : "🔇";
@@ -910,8 +932,12 @@
     soundOn = !soundOn;
     store.set("ka4_sound", soundOn ? "1" : "0");
     updateSound();
-    if (soundOn) playBeep(840, 0.05);
-    else if ("speechSynthesis" in window) speechSynthesis.cancel();
+    if (soundOn) {
+      playBeep(840, 0.05);
+      say("음성 출력 테스트 정상입니다.", true);
+    } else if ("speechSynthesis" in window) {
+      speechSynthesis.cancel();
+    }
   });
 
   // Fullscreen
@@ -1036,9 +1062,13 @@
     if (speak && soundOn && "speechSynthesis" in window) {
       try {
         speechSynthesis.cancel();
+        speechSynthesis.resume();
+        loadVoices();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = "ko-KR";
-        u.rate = 1.04;
+        if (koreanVoice) u.voice = koreanVoice;
+        u.volume = 1.0;
+        u.rate = 1.02;
         u.pitch = 1.0;
         u.onstart = () => setMode("SPEAKING", "출력 중");
         u.onend = () => setMode("STANDBY", "대기 중");
@@ -1186,6 +1216,7 @@
 
   $("cmdForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    unlockSpeech();
     const v = $("cmdInput").value;
     $("cmdInput").value = "";
     $("chatModal").classList.remove("open");
@@ -1195,6 +1226,7 @@
   // Voice Input
   function startVoice() {
     playBeep(820, 0.08);
+    unlockSpeech();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { $("chatModal").classList.add("open"); return; }
     if (recognition) { try { recognition.stop(); } catch {} recognition = null; }
