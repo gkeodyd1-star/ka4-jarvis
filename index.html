@@ -979,15 +979,16 @@
 
   document.querySelectorAll("[data-theme-btn]").forEach(btn => {
     btn.addEventListener("click", () => {
+      unlockSpeech();
       const t = btn.dataset.themeBtn;
       applyTheme(t);
       store.set("ka4_theme", t);
       playBeep(t === "mark85" ? 620 : 780, 0.06);
       setConsole(t === "mark85"
-        ? "마크 85 레드골드 테마로 전환했어!"
+        ? "마크 85 레드골드 테마로 전환했습니다."
         : t === "stealth"
-          ? "야간 눈 편한 스텔스 테마로 전환했어!"
-          : "오리지널 아크 블루 테마로 전환했어!");
+          ? "야간 스텔스 테마로 전환했습니다."
+          : "오리지널 아크 블루 테마로 전환했습니다.", true);
     });
   });
 
@@ -1215,6 +1216,7 @@
   }
   applyDriveMode();
   $("cmdDrive").addEventListener("click", () => {
+    unlockSpeech();
     driveModeIdx = (driveModeIdx + 1) % driveModes.length;
     store.set("ka4_drive_idx", String(driveModeIdx));
     applyDriveMode();
@@ -1226,14 +1228,15 @@
       store.set("ka4_dim", "2");
     }
     playBeep(740, 0.07);
-    setConsole(`${driveModes[driveModeIdx]} 모드로 전환했어.`, true);
+    setConsole(`${driveModes[driveModeIdx]} 모드로 전환했습니다.`, true);
   });
 
   // System Diagnostics
   function runDiagnostics() {
+    unlockSpeech();
     playBeep(900, 0.09);
     setMode("SCANNING", "DIAGNOSING...");
-    setConsole("블랙 카니발 KA4 전체 시스템 스캔 시작합니다...");
+    setConsole("블랙 카니발 KA4 전체 시스템 스캔을 시작합니다.", true);
     let pct = 12;
     const timer = setInterval(() => {
       pct += 14;
@@ -1275,9 +1278,10 @@
     playBeep(680, 0.06);
   });
   $("btnCheckClose").addEventListener("click", () => {
+    unlockSpeech();
     $("checkModal").classList.remove("open");
     const doneCnt = CHECK_ITEMS.filter(i => store.get(i.key, "0") === "1").length;
-    setConsole(`출발 체크 ${doneCnt}/${CHECK_ITEMS.length} 완료! 출발할 준비 됐어.`, true);
+    setConsole(`출발 체크 ${doneCnt}/${CHECK_ITEMS.length} 완료. 출발 준비 됐습니다.`, true);
   });
   $("btnCheckReset").addEventListener("click", () => {
     CHECK_ITEMS.forEach(i => store.set(i.key, "0"));
