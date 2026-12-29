@@ -903,8 +903,10 @@
     <input id="aiKeyInput" type="password" placeholder="AIza..." />
     <label for="aiModelInput">모델</label>
     <select id="aiModelInput">
-      <option value="gemini-2.0-flash">gemini-2.0-flash (빠름 · 추천)</option>
-      <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (제일 빠름 · 무료 한도 넉넉)</option>
+      <option value="gemini-2.5-flash">gemini-2.5-flash (똑똑함 · 추천)</option>
+      <option value="gemini-flash-latest">gemini-flash-latest (최신 자동)</option>
+      <option value="gemini-2.0-flash">gemini-2.0-flash (구버전)</option>
     </select>
     <div class="modal-actions">
       <button class="pill-btn" id="btnAiClear" type="button">초기화</button>
@@ -1256,7 +1258,7 @@
   // AI Setup Modal
   $("cmdAiCfg").addEventListener("click", () => {
     $("aiKeyInput").value = store.get("ka4_gemini_key", "");
-    $("aiModelInput").value = store.get("ka4_gemini_model", "gemini-2.0-flash");
+    $("aiModelInput").value = store.get("ka4_gemini_model", "gemini-2.5-flash-lite");
     $("aiModal").classList.add("open");
     playBeep(680, 0.06);
   });
@@ -1316,36 +1318,56 @@
       return;
     }
 
-    // Optional live Gemini API call (works in standalone Tbox/phone Chrome)
+    // Optional live Gemini API call (works in standalone Tbox/phone Chrome & HTTPS Pages)
     const apiKey = store.get("ka4_gemini_key", "");
-    const model = store.get("ka4_gemini_model", "gemini-2.0-flash");
+    const savedModel = store.get("ka4_gemini_model", "gemini-2.5-flash-lite");
     if (apiKey) {
       setMode("THINKING", "AI THINKING...");
       setConsole(`"${text}" 확인 중...`);
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{
-                role: "user",
-                parts: [{
-                  text: `너는 블랙 카니발 KA4 차량 안의 똑똑하고 친근한 AI 비서 자비스(유지민)야. 운전 중인 대용 오빠가 한 말에 반말로 짧고 핵심만 1~2문장으로 답해 줘.\n\n질문: ${text}`
+      const tryModels = [savedModel, "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"]
+        .filter((v, i, arr) => v && arr.indexOf(v) === i);
+      let lastErr = "";
+      for (const m of tryModels) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{
+                  role: "user",
+                  parts: [{
+                    text: `너는 블랙 카니발 KA4 차량 안의 똑똑하고 친근한 AI 비서 자비스(유지민)야. 운전 중인 대용 오빠가 한 말에 반말로 짧고 핵심만 1~2문장으로 답해 줘.\n\n질문: ${text}`
+                  }]
                 }]
-              }]
-            })
+              })
+            }
+          );
+          if (!res.ok) {
+            let detail = "";
+            try {
+              const ej = await res.json();
+              detail = ej?.error?.message || "";
+            } catch {}
+            lastErr = `[${res.status} ${m}] ${detail.slice(0, 80)}`;
+            if (res.status === 404 || res.status === 429 || res.status === 503) continue;
+            break;
           }
-        );
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "답변을 못 받아왔어.";
-        setConsole(reply, true);
-      } catch (err) {
-        setMode("STANDBY", "TAP TO SPEAK");
-        setConsole("지금 창에서는 외부 AI 연결이 막혀 있어. 단독 HTML 파일을 크롬으로 열거나 API 키를 확인해 줘!");
+          const data = await res.json();
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "답변을 못 받아왔어.";
+          if (m !== savedModel) {
+            store.set("ka4_gemini_model", m);
+            $("aiModelInput").value = m;
+          }
+          setConsole(reply, true);
+          return;
+        } catch (err) {
+          lastErr = err?.message || "네트워크 오류";
+        }
       }
+      setMode("STANDBY", "TAP TO SPEAK");
+      setConsole(`AI 연결 오류: ${lastErr || "API 키나 네트워크를 확인해 줘!"}`);
       return;
     }
 
