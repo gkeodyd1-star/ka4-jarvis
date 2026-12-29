@@ -878,7 +878,7 @@
       <div class="wave" id="waveAnim">
         <span></span><span></span><span></span><span></span><span></span>
       </div>
-      <div class="console-text" id="consoleText">시스템 온라인. 오빠, 블랙 카니발 KA4 출발 준비 완료됐어!</div>
+      <div class="console-text" id="consoleText">시스템 온라인. 블랙 카니발 KA4 출발 준비 완료됐습니다.</div>
     </div>
     <form class="console-input-row" id="cmdForm">
       <input class="console-input" id="cmdInput" type="text" placeholder="명령 입력 (예: 출발 체크, 진단, 야간 모드, 아무 질문)" autocomplete="off" />
@@ -1214,7 +1214,7 @@
         updateEnv();
         playBeep(1040, 0.12);
         const now = new Date();
-        setConsole(`진단 완료. 현재 ${now.getHours()}시 ${now.getMinutes()}분, 모든 시스템 정상! 안전 운전해 오빠.`, true);
+        setConsole(`진단 완료. 현재 ${now.getHours()}시 ${now.getMinutes()}분, 모든 시스템 정상입니다. 안전 운전하세요.`, true);
         setTimeout(() => { if (mode === "SCANNING") setMode("STANDBY", "TAP TO SPEAK"); }, 1200);
       } else {
         setReadiness(pct);
@@ -1338,7 +1338,7 @@
                 contents: [{
                   role: "user",
                   parts: [{
-                    text: `너는 블랙 카니발 KA4 차량 안의 똑똑하고 친근한 AI 비서 자비스(유지민)야. 운전 중인 대용 오빠가 한 말에 반말로 짧고 핵심만 1~2문장으로 답해 줘.\n\n질문: ${text}`
+                    text: `너는 블랙 카니발 KA4 차량 안의 똑똑하고 차분한 AI 비서 자비스야. 운전 중인 사용자에게 '오빠' 같은 호칭은 절대 쓰지 말고, 깔끔하고 세련된 존댓말로 핵심만 1~2문장으로 답해 줘.\n\n질문: ${text}`
                   }]
                 }]
               })
