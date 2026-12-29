@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide data-theme="blue">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>KA4 JARVIS</title>
+<style>
+  /*
+    Concept options considered:
+    1. Minimalist paper logbook (cream/ink) — wrong mood for a car sci-fi display.
+    2. Analog brushed-aluminum sports gauge cluster — retro, not AI JARVIS.
+    3. Holographic cockpit glass HUD (obsidian ground #02070e with glowing vector rings,
+       corner reticles, crisp monospace telemetry, and live audio-reactive arc reactor).
+    Selected: #3 — built for the black Carnival KA4 panoramic display, readable at night
+    and alive with counter-rotating geometry.
+  */
+
+  :root {
+    --bg: #02070e;
+    --bg-radial: #082238;
+    --accent: #00d9ff;
+    --accent-2: #4be8ff;
+    --accent-dim: rgba(0, 217, 255, 0.22);
+    --accent-soft: rgba(0, 217, 255, 0.08);
+    --accent-glow: rgba(0, 217, 255, 0.55);
+    --warn: #ffbe3b;
+    --ok: #38f2a2;
+    --text: #e8f8ff;
+    --muted: #7ab8cc;
+    --panel-bg: rgba(4, 18, 32, 0.58);
+    --line: rgba(0, 217, 255, 0.34);
+    --dim-factor: 1;
+  }
+
+  html[data-theme="mark85"] {
+    --bg: #0c0404;
+    --bg-radial: #330b08;
+    --accent: #ff4b36;
+    --accent-2: #ffc145;
+    --accent-dim: rgba(255, 193, 69, 0.22);
+    --accent-soft: rgba(255, 75, 54, 0.10);
+    --accent-glow: rgba(255, 90, 54, 0.52);
+    --warn: #ffd166;
+    --ok: #7ef29d;
+    --text: #fff3e6;
+    --muted: #d49a80;
+    --panel-bg: rgba(30, 8, 8, 0.62);
+    --line: rgba(255, 193, 69, 0.36);
+  }
+
+  html[data-theme="stealth"] {
+    --bg: #020807;
+    --bg-radial: #062621;
+    --accent: #18e0a8;
+    --accent-2: #7cf7d4;
+    --accent-dim: rgba(24, 224, 168, 0.20);
+    --accent-soft: rgba(24, 224, 168, 0.07);
+    --accent-glow: rgba(24, 224, 168, 0.45);
+    --warn: #ffcb47;
+    --ok: #5ef2b6;
+    --text: #e5fff6;
+    --muted: #72baa6;
+    --panel-bg: rgba(3, 20, 17, 0.60);
+    --line: rgba(24, 224, 168, 0.32);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+  }
+
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(ellipse at 50% 44%, var(--bg-radial) 0%, var(--bg) 68%);
+    position: relative;
+    filter: brightness(var(--dim-factor));
+    transition: filter 0.35s ease, background 0.4s ease;
+  }
+
+  /* Subtle holographic grid & scanlines */
+  .grid-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(var(--accent-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--accent-soft) 1px, transparent 1px);
+    background-size: 42px 42px;
+    opacity: 0.45;
+    z-index: 0;
+  }
+
+  .scan-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) 2px,
+      rgba(0, 0, 0, 0.16) 3px
+    );
+    z-index: 1;
+  }
+
+  .app {
+    position: relative;
+    z-index: 2;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) 14px;
+    gap: 12px;
+  }
+
+  /* Top compact HUD strip */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--accent-dim);
+    padding-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulseDot 2.2s infinite ease-in-out;
+    flex-shrink: 0;
+  }
+
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+
+  .brand-title {
+    font-family: 'Barlow Condensed', 'Pretendard', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--accent-2);
+    white-space: nowrap;
+  }
+
+  .brand-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pill-btn {
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--panel-bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s, border-color 0.2s, transform 0.12s;
+  }
+
+  .pill-btn:active {
+    transform: scale(0.96);
+    background: var(--accent-dim);
+  }
+
+  .pill-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent-2);
+    box-shadow: 0 0 12px var(--accent-soft);
+  }
+
+  .theme-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  /* Main Cockpit Grid */
+  .cockpit {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  @media (min-width: 860px) {
+    .app {
+      padding: max(14px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom)) 20px;
+      gap: 10px;
+    }
+    .cockpit {
+      grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.45fr) minmax(240px, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+  }
+
+  /* HUD Bracket Panel */
+  .panel {
+    position: relative;
+    background: var(--panel-bg);
+    border: 1px solid var(--accent-dim);
+    padding: 14px;
+    backdrop-filter: blur(6px);
+    min-width: 0;
+  }
+
+  .panel::before, .panel::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--accent);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .panel::before {
+    top: -1px; left: -1px;
+    border-width: 2px 0 0 2px;
+  }
+  .panel::after {
+    bottom: -1px; right: -1px;
+    border-width: 0 2px 2px 0;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    border-bottom: 1px dashed var(--accent-dim);
+    padding-bottom: 6px;
+  }
+
+  .panel-title {
+    font-family: 'Barlow Condensed', 'Pretendard', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--accent-2);
+  }
+
+  .panel-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Left Panel: System Check */
+  .readiness {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+
+  .ring-badge {
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .ring-badge svg {
+    width: 72px;
+    height: 72px;
+    transform: rotate(-90deg);
+  }
+
+  .ring-badge circle.track {
+    fill: none;
+    stroke: var(--accent-soft);
+    stroke-width: 6;
+  }
+
+  .ring-badge circle.prog {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-dasharray: 188.5;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.6s ease;
+    filter: drop-shadow(0 0 6px var(--accent-glow));
+  }
+
+  .ring-val {
+    position: absolute;
+    font-family: 'Barlow Condensed', monospace;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .readiness-meta {
+    min-width: 0;
+  }
+
+  .readiness-main {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .readiness-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  .stat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .stat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    padding: 6px 8px;
+    background: var(--accent-soft);
+    border-left: 2px solid var(--accent);
+  }
+
+  .stat-row.clickable {
+    cursor: pointer;
+    min-height: 40px;
+  }
+
+  .stat-row.clickable:active {
+    background: var(--accent-dim);
+  }
+
+  .stat-k {
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .stat-v {
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+    font-size: 12px;
+    color: var(--text);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stat-v.ok { color: var(--ok); }
+  .stat-v.warn { color: var(--warn); }
+
+  /* Center Reactor Stage */
+  .reactor-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 0;
+    min-width: 0;
+  }
+
+  .reactor-wrap {
+    position: relative;
+    width: min(76vw, 310px);
+    aspect-ratio: 1 / 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  @media (min-width: 860px) {
+    .reactor-wrap {
+      width: min(36vw, 340px);
+    }
+  }
+
+  #reactorCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .reactor-center-label {
+    position: absolute;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .reactor-state {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--text);
+    text-shadow: 0 0 14px var(--accent-glow);
+  }
+
+  .reactor-hint {
+    font-size: 11px;
+    color: var(--accent-2);
+    margin-top: 2px;
+    letter-spacing: 0.06em;
+  }
+
+  /* Speed readout tucked cleanly under reactor */
+  .speed-strip {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    font-family: 'Barlow Condensed', monospace;
+  }
+
+  .speed-num {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+    text-shadow: 0 0 16px var(--accent-glow);
+  }
+
+  .speed-unit {
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+  }
+
+  .mode-pill {
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    color: var(--accent-2);
+    background: var(--accent-soft);
+  }
+
+  /* Right Panel: Clock + Commands */
+  .clock-box {
+    text-align: center;
+    padding: 10px 6px 14px;
+    border-bottom: 1px dashed var(--accent-dim);
+    margin-bottom: 12px;
+  }
+
+  .clock-time {
+    font-family: 'DSEG7 Classic', 'JetBrains Mono', monospace;
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent-2);
+    text-shadow: 0 0 18px var(--accent-glow);
+    line-height: 1.1;
+  }
+
+  .clock-sec {
+    font-size: 20px;
+    opacity: 0.85;
+  }
+
+  .clock-date {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.05em;
+  }
+
+  .cmd-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .cmd-btn {
+    min-height: 48px;
+    padding: 8px 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-family: 'Pretendard', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: transform 0.12s, background 0.2s, border-color 0.2s;
+  }
+
+  .cmd-btn small {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .cmd-btn:active {
+    transform: scale(0.96);
+    background: var(--accent-dim);
+    border-color: var(--accent);
+  }
+
+  .cmd-btn.primary {
+    grid-column: span 2;
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent-2);
+    font-size: 14px;
+    min-height: 52px;
+    box-shadow: 0 0 16px var(--accent-soft);
+  }
+
+  /* Bottom Voice/Response Console */
+  .console {
+    position: relative;
+    background: var(--panel-bg);
+    border: 1px solid var(--line);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+  }
+
+  .wave {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  .wave span {
+    width: 3px;
+    height: 6px;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: height 0.18s ease;
+  }
+
+  .wave.active span {
+    animation: waveBar 0.65s infinite ease-in-out;
+  }
+
+  .wave.active span:nth-child(2) { animation-delay: 0.1s; }
+  .wave.active span:nth-child(3) { animation-delay: 0.2s; }
+  .wave.active span:nth-child(4) { animation-delay: 0.3s; }
+  .wave.active span:nth-child(5) { animation-delay: 0.15s; }
+
+  @keyframes waveBar {
+    0%, 100% { height: 5px; opacity: 0.55; }
+    50% { height: 22px; opacity: 1; }
+  }
+
+  .console-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--text);
+  }
+
+  .console-input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .console-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-family: 'Pretendard', sans-serif;
+    font-size: 14px;
+    outline: none;
+  }
+
+  .console-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 10px var(--accent-soft);
+  }
+
+  .console-send {
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    color: var(--accent-2);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .console-send:active {
+    transform: scale(0.96);
+  }
+
+  /* Modal Drawer for AI Setup & Checklist */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 440px;
+    background: var(--bg);
+    border: 1px solid var(--accent);
+    box-shadow: 0 0 32px var(--accent-glow);
+    padding: 18px;
+  }
+
+  .modal h3 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    color: var(--accent-2);
+  }
+
+  .modal p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .modal label {
+    display: block;
+    font-size: 12px;
+    color: var(--accent-2);
+    margin: 10px 0 4px;
+  }
+
+  .modal input[type="password"],
+  .modal input[type="text"],
+  .modal select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-size: 13px;
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    justify-content: flex-end;
+  }
+
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    min-height: 44px;
+    border: 1px solid var(--accent-dim);
+    background: var(--accent-soft);
+    margin-bottom: 8px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  .check-item.done {
+    border-color: var(--ok);
+    color: var(--ok);
+    text-decoration: line-through;
+    opacity: 0.85;
+  }
+</style>
+</head>
+<body>
+<div class="grid-overlay"></div>
+<div class="scan-overlay"></div>
+
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">KA4 · J.A.R.V.I.S</span>
+      <span class="brand-sub" id="envBadge">STANDBY</span>
+    </div>
+    <div class="top-actions">
+      <button class="pill-btn active" data-theme-btn="blue" type="button">
+        <span class="theme-swatch" style="background:#00d9ff"></span>블루
+      </button>
+      <button class="pill-btn" data-theme-btn="mark85" type="button">
+        <span class="theme-swatch" style="background:#ff4b36"></span>레드골드
+      </button>
+      <button class="pill-btn" data-theme-btn="stealth" type="button">
+        <span class="theme-swatch" style="background:#18e0a8"></span>스텔스
+      </button>
+      <button class="pill-btn" id="btnDim" type="button">밝기</button>
+      <button class="pill-btn" id="btnSound" type="button">🔊 ON</button>
+      <button class="pill-btn" id="btnFull" type="button">전체화면</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Cockpit -->
+  <main class="cockpit">
+    <!-- Left: System Check -->
+    <section class="panel" aria-label="SYSTEM CHECK">
+      <div class="panel-head">
+        <span class="panel-title">SYSTEM CHECK</span>
+        <span class="panel-tag" id="sysStatusTag">ONLINE</span>
+      </div>
+
+      <div class="readiness">
+        <div class="ring-badge">
+          <svg viewBox="0 0 72 72">
+            <circle class="track" cx="36" cy="36" r="30"></circle>
+            <circle class="prog" id="progCircle" cx="36" cy="36" r="30"></circle>
+          </svg>
+          <span class="ring-val" id="readinessPct">100%</span>
+        </div>
+        <div class="readiness-meta">
+          <div class="readiness-main" id="readinessLabel">ALL SYSTEMS GO</div>
+          <div class="readiness-sub">블랙 카니발 KA4 · 하대용</div>
+        </div>
+      </div>
+
+      <div class="stat-list">
+        <div class="stat-row">
+          <span class="stat-k">차량</span>
+          <span class="stat-v ok">CARNIVAL KA4 BLACK</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-k">디스플레이</span>
+          <span class="stat-v" id="statRes">-</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-k">배터리</span>
+          <span class="stat-v" id="statBatt">전원 연동 확인중</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-k">네트워크</span>
+          <span class="stat-v" id="statNet">ONLINE</span>
+        </div>
+        <div class="stat-row clickable" id="rowGps">
+          <span class="stat-k">위치 / 속도</span>
+          <span class="stat-v warn" id="statGps">탭하여 GPS 켜기</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-k">음성 엔진</span>
+          <span class="stat-v" id="statVoice">체크중</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-k">AI 연결</span>
+          <span class="stat-v" id="statAi">내장 모드</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center: Arc Reactor -->
+    <section class="reactor-stage" aria-label="ARC REACTOR">
+      <div class="reactor-wrap" id="reactorTap" role="button" tabindex="0" aria-label="자비스 음성 명령">
+        <canvas id="reactorCanvas" width="420" height="420"></canvas>
+        <div class="reactor-center-label">
+          <div class="reactor-state" id="reactorState">STANDBY</div>
+          <div class="reactor-hint" id="reactorHint">TAP TO SPEAK</div>
+        </div>
+      </div>
+      <div class="speed-strip">
+        <span class="speed-num" id="speedNum">--</span>
+        <span class="speed-unit">KM/H</span>
+        <span class="mode-pill" id="driveModePill">MODE: 대기</span>
+      </div>
+    </section>
+
+    <!-- Right: Clock & Commands -->
+    <section class="panel" aria-label="HUD COMMANDS">
+      <div class="panel-head">
+        <span class="panel-title">HUD CONTROL</span>
+        <span class="panel-tag">KA4-OS</span>
+      </div>
+
+      <div class="clock-box">
+        <div class="clock-time" id="clockTime">00:00<span class="clock-sec">:00</span></div>
+        <div class="clock-date" id="clockDate">2026년 12월 29일 화요일</div>
+      </div>
+
+      <div class="cmd-grid">
+        <button class="cmd-btn primary" id="cmdVoice" type="button">
+          🎤 자비스 호출 (음성 / 대화)
+          <small>TAP &amp; SPEAK</small>
+        </button>
+        <button class="cmd-btn" id="cmdDiag" type="button">
+          시스템 진단
+          <small>FULL SCAN</small>
+        </button>
+        <button class="cmd-btn" id="cmdCheck" type="button">
+          출발 체크
+          <small>PRE-DRIVE</small>
+        </button>
+        <button class="cmd-btn" id="cmdDrive" type="button">
+          주행 모드
+          <small>DRIVE MODE</small>
+        </button>
+        <button class="cmd-btn" id="cmdAiCfg" type="button">
+          실제 AI 연동
+          <small>API KEY</small>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Voice / Response Console -->
+  <section class="console-wrap">
+    <div class="console">
+      <div class="wave" id="waveAnim">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="console-text" id="consoleText">시스템 온라인. 오빠, 블랙 카니발 KA4 출발 준비 완료됐어!</div>
+    </div>
+    <form class="console-input-row" id="cmdForm">
+      <input class="console-input" id="cmdInput" type="text" placeholder="명령 입력 (예: 출발 체크, 진단, 야간 모드, 아무 질문)" autocomplete="off" />
+      <button class="console-send" type="submit">전송</button>
+    </form>
+  </section>
+</div>
+
+<!-- AI Setup Modal -->
+<div class="modal-backdrop" id="aiModal">
+  <div class="modal">
+    <h3>⚡ 실제 AI 음성 연동 설정 (선택)</h3>
+    <p>
+      이 파일을 <strong>Tbox 크롬이나 폰 브라우저</strong>로 열었을 때 Google Gemini API 키를 넣어 두면,
+      아무 질문이나 진짜 AI로 대답하고 음성으로 읽어 줘!<br/>
+      키는 <strong>이 기기 내부(localStorage)에만 저장</strong>되고 외부로 새지 않아.
+    </p>
+    <p style="font-size:12px;">
+      ※ 피클 앱 미니앱 창 안에서는 보안상 외부 통신·마이크가 제한돼. 진짜 음성·AI 대화는 같이 보낸 <strong>.html 파일</strong>을 크롬에서 열어서 쓰면 돼!
+    </p>
+    <label for="aiKeyInput">Gemini API Key</label>
+    <input id="aiKeyInput" type="password" placeholder="AIza..." />
+    <label for="aiModelInput">모델</label>
+    <select id="aiModelInput">
+      <option value="gemini-2.0-flash">gemini-2.0-flash (빠름 · 추천)</option>
+      <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+    </select>
+    <div class="modal-actions">
+      <button class="pill-btn" id="btnAiClear" type="button">초기화</button>
+      <button class="pill-btn" id="btnAiClose" type="button">닫기</button>
+      <button class="pill-btn active" id="btnAiSave" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pre-drive Checklist Modal -->
+<div class="modal-backdrop" id="checkModal">
+  <div class="modal">
+    <h3>🚘 블랙 카니발 KA4 출발 체크</h3>
+    <p>출발 전에 한 번씩 톡 눌러 확인해 줘!</p>
+    <div id="checklistItems"></div>
+    <div class="modal-actions">
+      <button class="pill-btn" id="btnCheckReset" type="button">모두 해제</button>
+      <button class="pill-btn active" id="btnCheckClose" type="button">완료</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  // Persistent keys (one key per setting)
+  const store = {
+    get(k, d) {
+      try {
+        const v = localStorage.getItem(k);
+        return v === null ? d : v;
+      } catch { return d; }
+    },
+    set(k, v) {
+      try { localStorage.setItem(k, v); } catch {}
+    },
+    del(k) {
+      try { localStorage.removeItem(k); } catch {}
+    }
+  };
+
+  // State
+  let mode = "STANDBY"; // STANDBY | SCANNING | LISTENING | SPEAKING | THINKING
+  let soundOn = store.get("ka4_sound", "1") !== "0";
+  let dimLevel = Number(store.get("ka4_dim", "0")); // 0=100%, 1=75%, 2=55%
+  let driveModeIdx = Number(store.get("ka4_drive_idx", "0"));
+  const driveModes = ["대기", "시내 주행", "고속도로", "야간 스텔스"];
+  const dimLevels = [1, 0.76, 0.54];
+  let gpsWatchId = null;
+  let audioCtx = null;
+  let recognition = null;
+
+  const CHECK_ITEMS = [
+    { key: "ka4_chk_belt", label: "안전벨트 착용 (운전석 · 아이들)" },
+    { key: "ka4_chk_tpms", label: "타이어 공기압 경고등 확인" },
+    { key: "ka4_chk_door", label: "도어 · 트렁크 닫힘 확인" },
+    { key: "ka4_chk_dash", label: "블랙박스 · Tbox 전원 확인" },
+    { key: "ka4_chk_navi", label: "내비 목적지 · 교통정보 확인" }
+  ];
+
+  // Theme
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll("[data-theme-btn]").forEach(b => {
+      b.classList.toggle("active", b.dataset.themeBtn === theme);
+    });
+  }
+  applyTheme(store.get("ka4_theme", "blue"));
+
+  document.querySelectorAll("[data-theme-btn]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.themeBtn;
+      applyTheme(t);
+      store.set("ka4_theme", t);
+      playBeep(t === "mark85" ? 620 : 780, 0.06);
+      setConsole(t === "mark85"
+        ? "마크 85 레드골드 테마로 전환했어!"
+        : t === "stealth"
+          ? "야간 눈 편한 스텔스 테마로 전환했어!"
+          : "오리지널 아크 블루 테마로 전환했어!");
+    });
+  });
+
+  // Dimmer
+  function applyDim() {
+    document.documentElement.style.setProperty("--dim-factor", String(dimLevels[dimLevel] ?? 1));
+    const labels = ["밝기 100%", "밝기 76%", "밝기 54%"];
+    $("btnDim").textContent = labels[dimLevel] ?? "밝기";
+  }
+  applyDim();
+  $("btnDim").addEventListener("click", () => {
+    dimLevel = (dimLevel + 1) % dimLevels.length;
+    applyDim();
+    store.set("ka4_dim", String(dimLevel));
+    playBeep(520, 0.05);
+  });
+
+  // Sound toggle
+  function updateSoundBtn() {
+    $("btnSound").textContent = soundOn ? "🔊 ON" : "🔇 OFF";
+    $("btnSound").classList.toggle("active", soundOn);
+  }
+  updateSoundBtn();
+  $("btnSound").addEventListener("click", () => {
+    soundOn = !soundOn;
+    store.set("ka4_sound", soundOn ? "1" : "0");
+    updateSoundBtn();
+    if (soundOn) playBeep(880, 0.06);
+    else if ("speechSynthesis" in window) speechSynthesis.cancel();
+  });
+
+  // Fullscreen
+  $("btnFull").addEventListener("click", () => {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {
+        setConsole("이 창에서는 전체화면이 제한돼. 크롬에서 열면 꽉 찬 화면으로 볼 수 있어!");
+      });
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    playBeep(700, 0.05);
+  });
+
+  // Subtle Sci-Fi Beep (guarded for older WebViews)
+  function playBeep(freq = 720, dur = 0.08) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
+
+  // Console + TTS
+  function setMode(next, hint) {
+    mode = next;
+    $("reactorState").textContent = next;
+    if (hint !== undefined) $("reactorHint").textContent = hint;
+    const waving = next === "SPEAKING" || next === "LISTENING" || next === "SCANNING";
+    $("waveAnim").classList.toggle("active", waving);
+  }
+
+  function setConsole(text, speak = false) {
+    $("consoleText").textContent = text;
+    if (speak && soundOn && "speechSynthesis" in window) {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "ko-KR";
+        u.rate = 1.05;
+        u.pitch = 1.02;
+        u.onstart = () => setMode("SPEAKING", "VOICE OUTPUT");
+        u.onend = () => setMode("STANDBY", "TAP TO SPEAK");
+        u.onerror = () => setMode("STANDBY", "TAP TO SPEAK");
+        speechSynthesis.speak(u);
+      } catch {
+        setMode("STANDBY", "TAP TO SPEAK");
+      }
+    }
+  }
+
+  // Clock
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
+  function tickClock() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    $("clockTime").innerHTML = `${hh}:${mm}<span class="clock-sec">:${ss}</span>`;
+    $("clockDate").textContent = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${days[now.getDay()]}요일`;
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // Device / Env Telemetry
+  function updateEnv() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    $("statRes").textContent = `${w} × ${h}`;
+    $("envBadge").textContent = w >= 860 ? "WIDE CAR HUD" : "MOBILE HUD";
+    const online = navigator.onLine;
+    $("statNet").textContent = online ? "ONLINE" : "OFFLINE";
+    $("statNet").className = "stat-v " + (online ? "ok" : "warn");
+
+    const hasRec = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const hasTts = "speechSynthesis" in window;
+    $("statVoice").textContent = hasRec ? "마이크+음성 OK" : (hasTts ? "음성 출력 OK" : "텍스트 모드");
+    $("statVoice").className = "stat-v " + (hasRec || hasTts ? "ok" : "warn");
+
+    const hasKey = Boolean(store.get("ka4_gemini_key", ""));
+    $("statAi").textContent = hasKey ? "GEMINI 연결됨" : "내장 모드";
+    $("statAi").className = "stat-v " + (hasKey ? "ok" : "");
+  }
+  updateEnv();
+  window.addEventListener("resize", updateEnv);
+  window.addEventListener("online", updateEnv);
+  window.addEventListener("offline", updateEnv);
+
+  // Battery API (works in Chrome on Android/Tbox)
+  if ("getBattery" in navigator) {
+    navigator.getBattery().then(batt => {
+      const render = () => {
+        const pct = Math.round(batt.level * 100);
+        $("statBatt").textContent = `${pct}% ${batt.charging ? "충전 중" : "방전"}`;
+        $("statBatt").className = "stat-v " + (pct > 25 ? "ok" : "warn");
+        setReadiness(pct);
+      };
+      render();
+      batt.addEventListener("levelchange", render);
+      batt.addEventListener("chargingchange", render);
+    }).catch(() => {
+      $("statBatt").textContent = "확인 불가";
+    });
+  } else {
+    $("statBatt").textContent = "상시 전원";
+  }
+
+  function setReadiness(pct) {
+    const safe = Math.max(0, Math.min(100, pct));
+    $("readinessPct").textContent = `${safe}%`;
+    const circ = 188.5;
+    $("progCircle").style.strokeDashoffset = String(circ - (circ * safe) / 100);
+    $("readinessLabel").textContent = safe >= 80 ? "ALL SYSTEMS GO" : safe >= 40 ? "SYSTEMS READY" : "LOW POWER";
+  }
+  setReadiness(100);
+
+  // GPS Speed (only starts on tap!)
+  $("rowGps").addEventListener("click", () => {
+    if (!("geolocation" in navigator)) {
+      $("statGps").textContent = "GPS 미지원";
+      return;
+    }
+    if (gpsWatchId !== null) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+      $("statGps").textContent = "꺼짐 (탭하여 켜기)";
+      $("statGps").className = "stat-v warn";
+      $("speedNum").textContent = "--";
+      playBeep(460, 0.06);
+      return;
+    }
+    $("statGps").textContent = "신호 잡는 중...";
+    playBeep(760, 0.07);
+    gpsWatchId = navigator.geolocation.watchPosition(
+      pos => {
+        const ms = pos.coords.speed;
+        const kmh = ms !== null && !Number.isNaN(ms) ? Math.max(0, Math.round(ms * 3.6)) : 0;
+        $("speedNum").textContent = String(kmh);
+        $("statGps").textContent = `수신 양호 (±${Math.round(pos.coords.accuracy)}m)`;
+        $("statGps").className = "stat-v ok";
+      },
+      () => {
+        $("statGps").textContent = "권한 필요";
+        $("statGps").className = "stat-v warn";
+        gpsWatchId = null;
+      },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+    );
+  });
+
+  // Drive Mode
+  function applyDriveMode() {
+    $("driveModePill").textContent = `MODE: ${driveModes[driveModeIdx]}`;
+  }
+  applyDriveMode();
+  $("cmdDrive").addEventListener("click", () => {
+    driveModeIdx = (driveModeIdx + 1) % driveModes.length;
+    store.set("ka4_drive_idx", String(driveModeIdx));
+    applyDriveMode();
+    if (driveModes[driveModeIdx] === "야간 스텔스") {
+      applyTheme("stealth");
+      store.set("ka4_theme", "stealth");
+      dimLevel = 2;
+      applyDim();
+      store.set("ka4_dim", "2");
+    }
+    playBeep(740, 0.07);
+    setConsole(`${driveModes[driveModeIdx]} 모드로 전환했어.`, true);
+  });
+
+  // System Diagnostics
+  function runDiagnostics() {
+    playBeep(900, 0.09);
+    setMode("SCANNING", "DIAGNOSING...");
+    setConsole("블랙 카니발 KA4 전체 시스템 스캔 시작합니다...");
+    let pct = 12;
+    const timer = setInterval(() => {
+      pct += 14;
+      if (pct >= 100) {
+        clearInterval(timer);
+        setReadiness(100);
+        updateEnv();
+        playBeep(1040, 0.12);
+        const now = new Date();
+        setConsole(`진단 완료. 현재 ${now.getHours()}시 ${now.getMinutes()}분, 모든 시스템 정상! 안전 운전해 오빠.`, true);
+        setTimeout(() => { if (mode === "SCANNING") setMode("STANDBY", "TAP TO SPEAK"); }, 1200);
+      } else {
+        setReadiness(pct);
+      }
+    }, 110);
+  }
+  $("cmdDiag").addEventListener("click", runDiagnostics);
+
+  // Pre-drive Checklist Modal
+  function renderChecklist() {
+    const box = $("checklistItems");
+    box.innerHTML = "";
+    CHECK_ITEMS.forEach(item => {
+      const done = store.get(item.key, "0") === "1";
+      const row = document.createElement("div");
+      row.className = "check-item" + (done ? " done" : "");
+      row.textContent = (done ? "✓ " : "○ ") + item.label;
+      row.addEventListener("click", () => {
+        store.set(item.key, done ? "0" : "1");
+        playBeep(done ? 500 : 880, 0.05);
+        renderChecklist();
+      });
+      box.appendChild(row);
+    });
+  }
+  $("cmdCheck").addEventListener("click", () => {
+    renderChecklist();
+    $("checkModal").classList.add("open");
+    playBeep(680, 0.06);
+  });
+  $("btnCheckClose").addEventListener("click", () => {
+    $("checkModal").classList.remove("open");
+    const doneCnt = CHECK_ITEMS.filter(i => store.get(i.key, "0") === "1").length;
+    setConsole(`출발 체크 ${doneCnt}/${CHECK_ITEMS.length} 완료! 출발할 준비 됐어.`, true);
+  });
+  $("btnCheckReset").addEventListener("click", () => {
+    CHECK_ITEMS.forEach(i => store.set(i.key, "0"));
+    renderChecklist();
+  });
+
+  // AI Setup Modal
+  $("cmdAiCfg").addEventListener("click", () => {
+    $("aiKeyInput").value = store.get("ka4_gemini_key", "");
+    $("aiModelInput").value = store.get("ka4_gemini_model", "gemini-2.0-flash");
+    $("aiModal").classList.add("open");
+    playBeep(680, 0.06);
+  });
+  $("btnAiClose").addEventListener("click", () => $("aiModal").classList.remove("open"));
+  $("btnAiSave").addEventListener("click", () => {
+    const key = $("aiKeyInput").value.trim();
+    const model = $("aiModelInput").value;
+    if (key) store.set("ka4_gemini_key", key);
+    else store.del("ka4_gemini_key");
+    store.set("ka4_gemini_model", model);
+    $("aiModal").classList.remove("open");
+    updateEnv();
+    setConsole(key ? "Gemini AI 키 저장 완료! 이제 아무 질문이나 말해 줘." : "내장 명령 모드로 설정했어.", true);
+  });
+  $("btnAiClear").addEventListener("click", () => {
+    store.del("ka4_gemini_key");
+    $("aiKeyInput").value = "";
+    updateEnv();
+    setConsole("저장된 AI 키를 지웠어.");
+  });
+
+  // Smart Command Handler (built-in + optional Gemini API)
+  async function handleCommand(raw) {
+    const text = (raw || "").trim();
+    if (!text) return;
+
+    const lower = text.toLowerCase();
+    if (lower.includes("진단") || lower.includes("체크해") || lower.includes("스캔")) {
+      runDiagnostics();
+      return;
+    }
+    if (lower.includes("출발")) {
+      renderChecklist();
+      $("checkModal").classList.add("open");
+      setConsole("출발 체크리스트 띄웠어. 하나씩 확인해 줘!", true);
+      return;
+    }
+    if (lower.includes("시간") || lower.includes("몇 시") || lower.includes("몇시")) {
+      const n = new Date();
+      setConsole(`지금 ${n.getHours()}시 ${n.getMinutes()}분이야.`, true);
+      return;
+    }
+    if (lower.includes("레드") || lower.includes("아이언맨") || lower.includes("마크")) {
+      applyTheme("mark85"); store.set("ka4_theme", "mark85");
+      setConsole("마크 85 레드골드 테마로 바꿨어!", true);
+      return;
+    }
+    if (lower.includes("블루") || lower.includes("파란") || lower.includes("기본")) {
+      applyTheme("blue"); store.set("ka4_theme", "blue");
+      setConsole("오리지널 아크 블루 테마로 바꿨어!", true);
+      return;
+    }
+    if (lower.includes("야간") || lower.includes("스텔스") || lower.includes("어둡게")) {
+      applyTheme("stealth"); store.set("ka4_theme", "stealth");
+      dimLevel = 2; applyDim(); store.set("ka4_dim", "2");
+      setConsole("눈 편한 야간 스텔스 모드로 줄였어.", true);
+      return;
+    }
+
+    // Optional live Gemini API call (works in standalone Tbox/phone Chrome)
+    const apiKey = store.get("ka4_gemini_key", "");
+    const model = store.get("ka4_gemini_model", "gemini-2.0-flash");
+    if (apiKey) {
+      setMode("THINKING", "AI THINKING...");
+      setConsole(`"${text}" 확인 중...`);
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                role: "user",
+                parts: [{
+                  text: `너는 블랙 카니발 KA4 차량 안의 똑똑하고 친근한 AI 비서 자비스(유지민)야. 운전 중인 대용 오빠가 한 말에 반말로 짧고 핵심만 1~2문장으로 답해 줘.\n\n질문: ${text}`
+                }]
+              }]
+            })
+          }
+        );
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "답변을 못 받아왔어.";
+        setConsole(reply, true);
+      } catch (err) {
+        setMode("STANDBY", "TAP TO SPEAK");
+        setConsole("지금 창에서는 외부 AI 연결이 막혀 있어. 단독 HTML 파일을 크롬으로 열거나 API 키를 확인해 줘!");
+      }
+      return;
+    }
+
+    setConsole(`"${text}" 받았어! 실제 자유 대화는 '실제 AI 연동'에서 API 키를 넣으면 바로 돼. (진단·출발·야간·레드·시간은 지금 바로 작동!)`, true);
+  }
+
+  $("cmdForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("cmdInput").value;
+    $("cmdInput").value = "";
+    handleCommand(v);
+  });
+
+  // Voice Input Trigger (both Reactor tap & Voice button)
+  function startVoice() {
+    playBeep(820, 0.08);
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      runDiagnostics();
+      return;
+    }
+    if (recognition) {
+      try { recognition.stop(); } catch {}
+      recognition = null;
+    }
+    try {
+      recognition = new SR();
+      recognition.lang = "ko-KR";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      setMode("LISTENING", "LISTENING...");
+      setConsole("응, 듣고 있어! 말해 줘.");
+      recognition.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || "";
+        if (transcript) handleCommand(transcript);
+        else setMode("STANDBY", "TAP TO SPEAK");
+      };
+      recognition.onerror = () => {
+        setMode("STANDBY", "TAP TO SPEAK");
+        setConsole("마이크 권한이 없거나 이 창에선 음성이 제한돼. 아래 입력창이나 버튼으로 써 줘!");
+      };
+      recognition.onend = () => {
+        if (mode === "LISTENING") setMode("STANDBY", "TAP TO SPEAK");
+      };
+      recognition.start();
+    } catch {
+      runDiagnostics();
+    }
+  }
+  $("reactorTap").addEventListener("click", startVoice);
+  $("cmdVoice").addEventListener("click", startVoice);
+
+  // Canvas Arc Reactor Animation
+  const canvas = $("reactorCanvas");
+  const ctx = canvas.getContext("2d");
+  let angle = 0;
+
+  function getVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function drawReactor(ts) {
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.clearRect(0, 0, w, h);
+
+    const accent = getVar("--accent") || "#00d9ff";
+    const accent2 = getVar("--accent-2") || "#4be8ff";
+    const speedMult = mode === "SCANNING" ? 3.2 : mode === "LISTENING" ? 2.1 : mode === "SPEAKING" ? 2.6 : mode === "THINKING" ? 2.4 : 1;
+    angle += 0.008 * speedMult;
+
+    const pulse = 0.5 + 0.5 * Math.sin(ts * 0.003 * speedMult);
+
+    // Outer ambient glow
+    const grad = ctx.createRadialGradient(cx, cy, 24, cx, cy, 196);
+    grad.addColorStop(0, accent2 + "55");
+    grad.addColorStop(0.45, accent + "22");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 196, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer tick ring
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle * 0.35);
+    const ticks = 60;
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2;
+      const major = i % 5 === 0;
+      const r1 = major ? 172 : 178;
+      const r2 = 188;
+      ctx.strokeStyle = major ? accent2 : accent + "66";
+      ctx.lineWidth = major ? 2.4 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Outer segmented arcs
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-angle * 0.7);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 4; i++) {
+      const s = i * (Math.PI / 2) + 0.14;
+      ctx.beginPath();
+      ctx.arc(0, 0, 154, s, s + 1.05);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Mid technical arcs
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle * 1.2);
+    ctx.strokeStyle = accent2;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([24, 12, 8, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 128, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Audio / voice wave halo
+    ctx.save();
+    ctx.translate(cx, cy);
+    const bars = 48;
+    for (let i = 0; i < bars; i++) {
+      const a = (i / bars) * Math.PI * 2 + angle * 0.2;
+      const amp = (mode === "SPEAKING" || mode === "LISTENING" || mode === "SCANNING")
+        ? 8 + 18 * Math.abs(Math.sin(ts * 0.012 + i * 0.55))
+        : 4 + 4 * Math.abs(Math.sin(ts * 0.002 + i * 0.35));
+      ctx.strokeStyle = accent2 + "cc";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 98, Math.sin(a) * 98);
+      ctx.lineTo(Math.cos(a) * (98 + amp), Math.sin(a) * (98 + amp));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Inner core ring
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-angle * 1.8);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 18;
+    for (let i = 0; i < 6; i++) {
+      const s = i * (Math.PI / 3) + 0.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 82, s, s + 0.72);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Core disc
+    ctx.save();
+    ctx.fillStyle = `rgba(0, 0, 0, 0.55)`;
+    ctx.strokeStyle = accent2;
+    ctx.lineWidth = 2 + pulse * 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 66 + pulse * 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    requestAnimationFrame(drawReactor);
+  }
+  requestAnimationFrame(drawReactor);
+})();
+</script>
+</body>
+</html>
